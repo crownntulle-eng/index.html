@@ -1,0 +1,127 @@
+<script>
+  // Crown & Tulle size chart (YOUR TABLE) — stored in CM
+  // Columns: Size, Age, Chest(cm), Waist(cm), Length from armpit(cm)
+  const SIZE_CHART = [
+    { size: "26", age: "2–3", chest: 53, waist: 50, length: 75 },
+    { size: "28", age: "4",   chest: 55, waist: 52, length: 80 },
+    { size: "30", age: "5–6", chest: 62, waist: 53, length: 85 },
+    { size: "32", age: "7–8", chest: 65, waist: 57, length: 90 },
+    { size: "34", age: "9–10",chest: 68, waist: 59, length: 95 },
+    { size: "36", age: "11–12",chest: 72, waist: 61, length: 100 }
+  ];
+
+  // Helpers
+  const toCm = (val, units) => {
+    if (val === "" || val === null || typeof val === "undefined") return null;
+    const n = Number(val);
+    if (!isFinite(n)) return null;
+    return units === "in" ? (n * 2.54) : n;
+  };
+
+  const round1 = (n) => Math.round(n * 10) / 10;
+
+  // Fit preference adds a little "room" allowance so it sizes up more often
+  const getBufferCm = (fitPref) => (fitPref === "comfort" ? 1.0 : 0.0); // 1 cm buffer
+
+  // Checks if measurements fit within size limits
+  const fits = (m, s) => {
+    if (m.chest > s.chest) return false;
+    if (m.waist > s.waist) return false;
+    if (m.length != null && m.length > s.length) return false;
+    return true;
+  };
+
+  // Find smallest size that fits; if none fits, return largest + warning
+  const recommendSize = (m, fitPref) => {
+    const buffer = getBufferCm(fitPref);
+
+    const mm = {
+      chest: m.chest + buffer,
+      waist: m.waist + buffer,
+      length: m.length != null ? (m.length + buffer) : null
+    };
+
+    const fitting = SIZE_CHART.filter(s => fits(mm, s));
+    if (fitting.length) return { pick: fitting[0], status: "fit" };
+
+    return { pick: SIZE_CHART[SIZE_CHART.length - 1], status: "oversize_needed" };
+  };
+
+  // If chest and waist map to different sizes, suggest sizing up
+  const sizeBySingleMeasure = (measureKey, valueCm) => {
+    for (const s of SIZE_CHART) {
+      if (valueCm <= s[measureKey]) return s;
+    }
+    return SIZE_CHART[SIZE_CHART.length - 1];
+  };
+
+  const buildNotes = (m, rec) => {
+    const notes = [];
+
+    const chestSize = sizeBySingleMeasure("chest", m.chest);
+    const waistSize = sizeBySingleMeasure("waist", m.waist);
+    const lengthSize = m.length != null ? sizeBySingleMeasure("length", m.length) : null;
+
+    const sizes = [chestSize.size, waistSize.size, lengthSize?.size].filter(Boolean);
+    const unique = Array.from(new Set(sizes));
+
+    if (unique.length > 1) {
+      notes.push("If measurements fall between sizes, we recommend sizing up for comfort and movement.");
+    } else {
+      notes.push("For the best fit, measure gently and choose with care.");
+    }
+
+    if (m.length != null) {
+      notes.push("Length is measured from armpit to hem. If she’s taller, consider sizing up or hemming.");
+    }
+
+    notes.push("Chest fit matters most—waist can often be tailored.");
+    if (rec.status === "oversize_needed") notes.push("Measurements exceed our chart—message us for custom sizing.");
+
+    return notes;
+  };
+
+  // Show chart in the Advanced section
+  document.getElementById("chartView").textContent = JSON.stringify(SIZE_CHART, null, 2);
+
+  // Update labels in your UI (optional but recommended)
+  // Change these labels in your HTML too if you want, but this keeps it functional.
+  document.getElementById("btn").addEventListener("click", () => {
+    const units = document.getElementById("units").value;
+    const fitPref = document.getElementById("fit").value;
+
+    const chest = toCm(document.getElementById("chest").value, units);
+    const waist = toCm(document.getElementById("waist").value, units);
+
+    // Reuse "height" field as Length (armpit→hem) to avoid changing your HTML
+    const length = toCm(document.getElementById("height").value, units);
+
+    // Hip field not used for this chart; you can hide it later if you want
+    if (chest == null || waist == null) {
+      alert("Please enter at least Chest and Waist.");
+      return;
+    }
+
+    const m = { chest, waist, length };
+    const rec = recommendSize(m, fitPref);
+    const notes = buildNotes(m, rec);
+
+    const out = document.getElementById("out");
+    out.style.display = "block";
+
+    out.innerHTML = `
+      <div><strong>Recommended size:</strong> ${rec.pick.size} <span style="opacity:.7;">(Age ${rec.pick.age})</span></div>
+      <div class="small">
+        Based on: chest ${round1(m.chest)} cm, waist ${round1(m.waist)} cm
+        ${m.length != null ? `, length ${round1(m.length)} cm (armpit→hem)` : ""}.
+      </div>
+      <hr style="border:none;border-top:1px solid #f0d6d9;margin:10px 0;">
+      <div><strong>Size ${rec.pick.size} chart limits:</strong>
+        chest ${rec.pick.chest} cm, waist ${rec.pick.waist} cm, length ${rec.pick.length} cm.
+      </div>
+      <ul class="small" style="margin:10px 0 0 18px;">
+        ${notes.map(n => `<li>${n}</li>`).join("")}
+      </ul>
+    `;
+  });
+</script>
